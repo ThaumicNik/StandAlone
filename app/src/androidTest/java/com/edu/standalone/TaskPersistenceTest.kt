@@ -6,22 +6,31 @@ import android.content.SharedPreferences
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.Assert.*
-import org.junit.Test
 import java.io.File
 import java.util.UUID
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 /** Device tests: private files/preferences avoid changing the demo user's data. */
 class TaskPersistenceTest {
     private class TestApplication(base: Context, private val directory: File) : Application() {
         private val prefix = UUID.randomUUID().toString()
-        init { attachBaseContext(base) }
+
+        init {
+            attachBaseContext(base)
+        }
+
         override fun getFilesDir() = directory
+
         override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
             baseContext.getSharedPreferences("$prefix-$name", mode)
     }
 
-    @Test fun switchingEndpointsPreservesIndependentPendingHistories() {
+    @Test
+    fun switchingEndpointsPreservesIndependentPendingHistories() {
         val base = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(base.cacheDir, UUID.randomUUID().toString()).also { it.mkdirs() }
         val context = TestApplication(base, directory)
@@ -42,17 +51,24 @@ class TaskPersistenceTest {
             assertEquals("second", b.local.get("task:one"))
             assertEquals(1, a.local.getPendingOperations(a.clientId).size)
             assertTrue(File(directory, "sync.bin.events").isDirectory)
-        } finally { directory.deleteRecursively() }
+        } finally {
+            directory.deleteRecursively()
+        }
     }
 
-    @Test fun failedSaveKeepsDraftAndSavedStateRestoresIt() {
+    @Test
+    fun failedSaveKeepsDraftAndSavedStateRestoresIt() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val base = instrumentation.targetContext
         // A regular file in place of the files directory reliably causes persistence failure.
-        val directory = File(base.cacheDir, UUID.randomUUID().toString()).also { it.writeText("blocked") }
+        val directory =
+            File(base.cacheDir, UUID.randomUUID().toString()).also { it.writeText("blocked") }
         val context = TestApplication(base, directory)
-        context.getSharedPreferences("sync", 0).edit()
-            .putString("endpoint", "https://example.test/${UUID.randomUUID()}").commit()
+        context
+            .getSharedPreferences("sync", 0)
+            .edit()
+            .putString("endpoint", "https://example.test/${UUID.randomUUID()}")
+            .commit()
         val saved = SavedStateHandle()
         lateinit var model: TaskViewModel
         val store = ViewModelStore()
@@ -71,7 +87,11 @@ class TaskPersistenceTest {
             assertTrue(model.state.value.creating)
             assertEquals("Inspect pump", model.state.value.title)
             instrumentation.runOnMainSync {
-                val restored = TaskViewModel(context, SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) }))
+                val restored =
+                    TaskViewModel(
+                        context,
+                        SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+                    )
                 store.put("restored", restored)
                 assertTrue(restored.state.value.creating)
                 assertEquals("Inspect pump", restored.state.value.title)

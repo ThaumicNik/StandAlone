@@ -11,6 +11,8 @@
             <option value="$PROJECT_DIR$" />
             <option value="$PROJECT_DIR$/app" />
             <option value="$PROJECT_DIR$/sync-core" />
+            <option value="$PROJECT_DIR$/sync-retrofit" />
+            <option value="$PROJECT_DIR$/sync-server" />
           </set>
         </option>
       </GradleProjectSettings>

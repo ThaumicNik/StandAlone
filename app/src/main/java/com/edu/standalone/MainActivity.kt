@@ -3,47 +3,64 @@ package com.edu.standalone
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.*
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.repeatOnLifecycle
+import com.edu.standalone.ui.theme.DetailGreen
+import com.edu.standalone.ui.theme.DetailInk
+import com.edu.standalone.ui.theme.DetailMuted
 import com.edu.standalone.ui.theme.StandAloneTheme
+import com.edu.standalone.ui.theme.TaskCanvas
 import kotlinx.coroutines.delay
 
-import java.text.DateFormat
-import java.util.Date
-
-
-private val Green = Color(0xFF087D2A)
-private val Ink = Color(0xFF17212A)
-private val Muted = Color(0xFF63717F)
-private val Pale = Color(0xFFE4F5E7)
-private val Border = Color(0xFFD9E0E5)
-
-private fun statusLabel(value: String) = when (value) {
-    "open", "assigned" -> "Назначена"
-    "in_progress" -> "В работе"
-    "done" -> "Выполнена"
-    else -> value
-}
+@Composable
+internal fun statusLabel(value: String) =
+    when (value) {
+        "open",
+        "assigned" -> stringResource(R.string.assigned)
+        "in_progress" -> stringResource(R.string.in_progress)
+        "done" -> stringResource(R.string.done)
+        else -> value
+    }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
         val prefs = getSharedPreferences("sync", MODE_PRIVATE)
         val model = ViewModelProvider(this)[TaskViewModel::class.java]
         SyncRepository.schedule(applicationContext)
@@ -52,66 +69,76 @@ class MainActivity : ComponentActivity() {
                 val state by model.state.collectAsState()
                 val tasks = state.tasks
                 val error = state.error
-                val lastSync = state.lastSync
-                val syncError = state.syncError
                 var selected by rememberSaveable { mutableStateOf<String?>(null) }
                 var page by rememberSaveable { mutableStateOf("tasks") }
-                var query by rememberSaveable { mutableStateOf("") }
-                var searching by rememberSaveable { mutableStateOf(false) }
-                var endpoint by rememberSaveable { mutableStateOf(prefs.getString("endpoint", EndpointIdentity.DEFAULT)!!) }
+                var endpoint by rememberSaveable {
+                    mutableStateOf(prefs.getString("endpoint", EndpointIdentity.DEFAULT)!!)
+                }
                 val create = state.creating
                 LaunchedEffect(model) {
                     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                        while (true) { model.refresh(); delay(3000) }
+                        while (true) {
+                            model.refresh()
+                            delay(3000)
+                        }
                     }
                 }
                 val current = tasks.firstOrNull { it.id == selected }
-                Scaffold(containerColor = Color.White, bottomBar = {
-                    if (selected == null && !create) BottomBar(page) { page = it }
-                }) { padding ->
-                    Column(Modifier.fillMaxSize().padding(padding).background(Color.White).padding(horizontal = 20.dp)) {
+                val showingTasks = page == "tasks" && selected == null && !create
+                Scaffold(
+                    containerColor = TaskCanvas,
+                    bottomBar = {
+                        if (selected == null && !create) TaskNavigation(page) { page = it }
+                    }
+                ) { padding ->
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                            .background(if (showingTasks) TaskCanvas else Color.White)
+                            .padding(horizontal = if (showingTasks) 0.dp else 20.dp)
+                    ) {
                         when {
-                            create -> TaskEditor(state, model::closeEditor, model::editDraft, model::saveDraft)
-                            current != null -> TaskDetail(current, state.saving, onBack = { selected = null }, onStatus = { status ->
-                                model.setStatus(current.id, status)
-                            })
+                            create ->
+                                TaskEditor(
+                                    state,
+                                    model::closeEditor,
+                                    model::editDraft,
+                                    model::saveDraft
+                                )
+                            current != null ->
+                                TaskDetail(
+                                    current,
+                                    state.saving,
+                                    onBack = { selected = null },
+                                    onStatus = { status -> model.setStatus(current.id, status) }
+                                )
                             page == "profile" -> {
-                                Spacer(Modifier.height(24.dp)); Text("Профиль", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = Ink)
-                                Spacer(Modifier.height(24.dp)); Text("Подключение к серверу", fontWeight = FontWeight.SemiBold)
-                                Spacer(Modifier.height(12.dp))
-                                OutlinedTextField(endpoint, { endpoint = it }, Modifier.fillMaxWidth(), label = { Text("Адрес сервера") }, singleLine = true)
-                                Spacer(Modifier.height(12.dp))
-                                Button(enabled = !state.saving, onClick = {
-                                    selected = null; model.selectEndpoint(endpoint)
-                                }, colors = ButtonDefaults.buttonColors(containerColor = Green)) { Text("Сохранить и синхронизировать") }
-                                Spacer(Modifier.height(16.dp)); Text("Для эмулятора: http://10.0.2.2:8080", color = Muted)
-                            }
-                            else -> {
-                                Spacer(Modifier.height(20.dp))
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Заявки", Modifier.weight(1f), fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Ink)
-                                    TextButton(onClick = { searching = !searching }) { Text("⌕", fontSize = 30.sp, color = Ink) }
-                                    TextButton(onClick = model::createTask) { Text("+", fontSize = 30.sp, color = Green) }
-                                }
-                                if (searching) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Поиск заявок") }, singleLine = true)
-                                Spacer(Modifier.height(16.dp))
-                                val message = syncError ?: if (lastSync == 0L) "Синхронизация ещё не завершена" else "Синхронизировано: ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(lastSync))}"
-                                Surface(onClick = { SyncRepository.schedule(applicationContext) }, shape = RoundedCornerShape(10.dp), color = Pale, border = BorderStroke(1.dp, Green), modifier = Modifier.fillMaxWidth()) {
-                                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text("↻", color = Green, fontSize = 25.sp); Spacer(Modifier.width(12.dp)); Text(message, color = Green, modifier = Modifier.weight(1f)); Text("Повторить", color = Green, fontSize = 12.sp)
+                                ProfileScreen(
+                                    endpoint = endpoint,
+                                    saving = state.saving,
+                                    onEndpoint = { endpoint = it },
+                                    onSave = {
+                                        selected = null
+                                        model.selectEndpoint(endpoint)
                                     }
-                                }
-                                Spacer(Modifier.height(20.dp))
-                                Text("Заявки", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
-                                Spacer(Modifier.height(12.dp))
-                                val visible = tasks.filter { it.title.contains(query, true) || it.address.contains(query, true) || it.id.contains(query, true) }
-                                if (visible.isEmpty()) Text(if (tasks.isEmpty()) "Заявок пока нет. Синхронизируйте данные или добавьте заявку." else "Ничего не найдено", color = Muted)
-                                LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
-                                    items(visible, key = { it.id }) { task -> TaskCard(task) { selected = task.id } }
-                                }
+                                )
                             }
+                            else ->
+                                TasksScreen(
+                                    state = state,
+                                    onTask = { selected = it },
+                                    onCreate = model::createTask,
+                                    onSync = { SyncRepository.syncNow(applicationContext) }
+                                )
                         }
-                        error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 8.dp)) }
+                        error?.let {
+                            Text(
+                                it,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -119,55 +146,138 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun TaskCard(task: Task, onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), color = Color.White, border = BorderStroke(1.dp, Border)) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("№ ${task.id}", Modifier.weight(1f), color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Surface(shape = RoundedCornerShape(50), color = Pale) { Text(statusLabel(task.status), Modifier.padding(horizontal = 12.dp, vertical = 6.dp), color = Green, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-            }
-            Spacer(Modifier.height(8.dp)); Text(task.title, color = Ink, fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(12.dp)); Text("●  ${task.address}  ›", color = Muted)
-            Spacer(Modifier.height(8.dp)); Text("◷  ${task.time}", color = Muted)
-            task.deliveryError?.let { Text("Отклонено сервером: $it", color = MaterialTheme.colorScheme.error) }
-            if (task.pending) { Spacer(Modifier.height(8.dp)); Text("Ожидает синхронизации", color = Green, fontSize = 13.sp) }
-        }
-    }
-}
-@Composable private fun BottomBar(page: String, onPage: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().navigationBarsPadding().background(Color.White).padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-        listOf("tasks" to "☷\nЗаявки", "profile" to "●\nПрофиль").forEach { (key, label) ->
-            TextButton(onClick = { onPage(key) }) { Text(label, color = if (page == key) Green else Muted, lineHeight = 20.sp) }
-        }
-    }
-}
-@Composable private fun TaskDetail(task: Task, saving: Boolean, onBack: () -> Unit, onStatus: (String) -> Unit) {
-    TextButton(onClick = onBack) { Text("‹  Все заявки", color = Green) }
-    Text(task.title, fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, color = Ink)
-    Spacer(Modifier.height(16.dp)); Text("№ ${task.id}", color = Muted)
-    Spacer(Modifier.height(16.dp)); Text("●  ${task.address}", color = Muted)
-    Spacer(Modifier.height(12.dp)); Text("◷  ${task.time}", color = Muted)
-    Spacer(Modifier.height(20.dp)); Text("Статус: ${statusLabel(task.status)}", fontWeight = FontWeight.SemiBold)
-    task.deliveryError?.let { Text("Отклонено сервером: $it", color = MaterialTheme.colorScheme.error) }
-    if (task.pending) Text("Изменения ожидают синхронизации", color = Green)
+@Composable
+private fun TaskDetail(
+    task: Task,
+    saving: Boolean,
+    onBack: () -> Unit,
+    onStatus: (String) -> Unit
+) {
+    TextButton(onClick = onBack) { Text(stringResource(R.string.all_tasks), color = DetailGreen) }
+    Text(
+        task.title,
+        fontSize = 27.sp,
+        lineHeight = 32.sp,
+        fontWeight = FontWeight.Bold,
+        color = DetailInk
+    )
     Spacer(Modifier.height(16.dp))
-    listOf("open" to "Назначена", "in_progress" to "В работе", "done" to "Выполнена").forEach { (value, label) ->
-        OutlinedButton(onClick = { onStatus(value) }, enabled = !saving && task.status != value, modifier = Modifier.fillMaxWidth()) { Text(label) }
+    Text(stringResource(R.string.task_number, task.id), color = DetailMuted)
+    Spacer(Modifier.height(16.dp))
+    Text(stringResource(R.string.task_address, task.address), color = DetailMuted)
+    Spacer(Modifier.height(12.dp))
+    Text(stringResource(R.string.task_time, task.time), color = DetailMuted)
+    Spacer(Modifier.height(20.dp))
+    Text(
+        stringResource(R.string.task_status, statusLabel(task.status)),
+        fontWeight = FontWeight.SemiBold
+    )
+    task.deliveryError?.let {
+        Text(stringResource(R.string.server_rejected, it), color = MaterialTheme.colorScheme.error)
     }
+    if (task.pending) Text(stringResource(R.string.pending_changes), color = DetailGreen)
+    Spacer(Modifier.height(16.dp))
+    listOf(
+            "open" to stringResource(R.string.assigned),
+            "in_progress" to stringResource(R.string.in_progress),
+            "done" to stringResource(R.string.done)
+        )
+        .forEach { (value, label) ->
+            OutlinedButton(
+                onClick = { onStatus(value) },
+                enabled = !saving && task.status != value,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(label)
+            }
+        }
 }
-@Composable private fun TaskEditor(state: TaskUiState, onBack: () -> Unit,
-    onEdit: (String, String, String) -> Unit, onSave: () -> Unit) {
+
+@Composable
+private fun TaskEditor(
+    state: TaskUiState,
+    onBack: () -> Unit,
+    onEdit: (String, String, String) -> Unit,
+    onSave: () -> Unit
+) {
     Column(Modifier.verticalScroll(rememberScrollState())) {
-        TextButton(onClick = onBack, enabled = !state.saving) { Text("‹  Все заявки", color = Green) }
-        Text("Новая заявка", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Ink)
+        TextButton(onClick = onBack, enabled = !state.saving) {
+            Text(stringResource(R.string.all_tasks), color = DetailGreen)
+        }
+        Text(
+            stringResource(R.string.new_request),
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Bold,
+            color = DetailInk
+        )
         Spacer(Modifier.height(16.dp))
-        OutlinedTextField(state.title, { onEdit(it, state.address, state.time) }, Modifier.fillMaxWidth(), enabled = !state.saving, label = { Text("Название") })
-        OutlinedTextField(state.address, { onEdit(state.title, it, state.time) }, Modifier.fillMaxWidth(), enabled = !state.saving, label = { Text("Адрес") })
-        OutlinedTextField(state.time, { onEdit(state.title, state.address, it) }, Modifier.fillMaxWidth(), enabled = !state.saving, label = { Text("Время") })
+        OutlinedTextField(
+            state.title,
+            { onEdit(it, state.address, state.time) },
+            Modifier.fillMaxWidth(),
+            enabled = !state.saving,
+            label = { Text(stringResource(R.string.title)) }
+        )
+        OutlinedTextField(
+            state.address,
+            { onEdit(state.title, it, state.time) },
+            Modifier.fillMaxWidth(),
+            enabled = !state.saving,
+            label = { Text(stringResource(R.string.address)) }
+        )
+        OutlinedTextField(
+            state.time,
+            { onEdit(state.title, state.address, it) },
+            Modifier.fillMaxWidth(),
+            enabled = !state.saving,
+            label = { Text(stringResource(R.string.time)) }
+        )
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Spacer(Modifier.height(16.dp))
-        Button(onClick = onSave, enabled = !state.saving && state.title.isNotBlank(), colors = ButtonDefaults.buttonColors(containerColor = Green)) {
-            Text(if (state.saving) "Сохранение…" else "Сохранить")
+        Button(
+            onClick = onSave,
+            enabled = !state.saving && state.title.isNotBlank(),
+            colors = ButtonDefaults.buttonColors(containerColor = DetailGreen)
+        ) {
+            Text(
+                if (state.saving) stringResource(R.string.saving) else stringResource(R.string.save)
+            )
         }
     }
+}
+
+@Composable
+private fun ProfileScreen(
+    endpoint: String,
+    saving: Boolean,
+    onEndpoint: (String) -> Unit,
+    onSave: () -> Unit
+) {
+    Spacer(Modifier.height(24.dp))
+    Text(
+        stringResource(R.string.profile),
+        fontSize = 32.sp,
+        fontWeight = FontWeight.Bold,
+        color = DetailInk
+    )
+    Spacer(Modifier.height(24.dp))
+    Text(stringResource(R.string.server_connection), fontWeight = FontWeight.SemiBold)
+    Spacer(Modifier.height(12.dp))
+    OutlinedTextField(
+        endpoint,
+        onEndpoint,
+        Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.server_address)) },
+        singleLine = true
+    )
+    Spacer(Modifier.height(12.dp))
+    Button(
+        enabled = !saving,
+        onClick = { onSave() },
+        colors = ButtonDefaults.buttonColors(containerColor = DetailGreen)
+    ) {
+        Text(stringResource(R.string.save_and_sync))
+    }
+    Spacer(Modifier.height(16.dp))
+    Text(stringResource(R.string.emulator_hint), color = DetailMuted)
 }
