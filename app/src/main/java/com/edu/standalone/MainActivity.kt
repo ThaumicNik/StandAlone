@@ -2,6 +2,7 @@ package com.edu.standalone
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -26,11 +26,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -71,10 +73,11 @@ class MainActivity : ComponentActivity() {
                 val error = state.error
                 var selected by rememberSaveable { mutableStateOf<String?>(null) }
                 var page by rememberSaveable { mutableStateOf("tasks") }
+                val pageState = rememberSaveableStateHolder()
                 var endpoint by rememberSaveable {
                     mutableStateOf(prefs.getString("endpoint", EndpointIdentity.DEFAULT)!!)
                 }
-                val create = state.creating
+                val editorOpen = state.creating || state.editingId != null
                 LaunchedEffect(model) {
                     lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                         while (true) {
@@ -84,11 +87,18 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val current = tasks.firstOrNull { it.id == selected }
-                val showingTasks = page == "tasks" && selected == null && !create
+                val showingTasks = page != "profile" && selected == null && !editorOpen
+                BackHandler(enabled = selected != null || editorOpen || page != "tasks") {
+                    when {
+                        editorOpen -> model.closeEditor()
+                        selected != null -> selected = null
+                        else -> page = "tasks"
+                    }
+                }
                 Scaffold(
                     containerColor = TaskCanvas,
                     bottomBar = {
-                        if (selected == null && !create) TaskNavigation(page) { page = it }
+                        if (selected == null && !editorOpen) TaskNavigation(page) { page = it }
                     }
                 ) { padding ->
                     Column(
@@ -99,7 +109,7 @@ class MainActivity : ComponentActivity() {
                             .padding(horizontal = if (showingTasks) 0.dp else 20.dp)
                     ) {
                         when {
-                            create ->
+                            editorOpen ->
                                 TaskEditor(
                                     state,
                                     model::closeEditor,
@@ -111,8 +121,23 @@ class MainActivity : ComponentActivity() {
                                     current,
                                     state.saving,
                                     onBack = { selected = null },
-                                    onStatus = { status -> model.setStatus(current.id, status) }
+                                    onStatus = { status -> model.setStatus(current.id, status) },
+                                    onEdit = { model.editTask(current) },
+                                    onDelete = { model.deleteTask(current.id) { selected = null } },
+                                    backLabel = if (page == "planner") {
+                                        R.string.back_to_planner
+                                    } else {
+                                        R.string.all_tasks
+                                    }
                                 )
+                            page == "planner" ->
+                                pageState.SaveableStateProvider("planner") {
+                                    PlannerScreen(
+                                        state = state,
+                                        onTask = { selected = it },
+                                        onCreate = model::createTask
+                                    )
+                                }
                             page == "profile" -> {
                                 ProfileScreen(
                                     endpoint = endpoint,
@@ -132,7 +157,7 @@ class MainActivity : ComponentActivity() {
                                     onSync = { SyncRepository.syncNow(applicationContext) }
                                 )
                         }
-                        error?.let {
+                        error?.takeIf { !editorOpen }?.let {
                             Text(
                                 it,
                                 color = MaterialTheme.colorScheme.error,
@@ -147,54 +172,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun TaskDetail(
-    task: Task,
-    saving: Boolean,
-    onBack: () -> Unit,
-    onStatus: (String) -> Unit
-) {
-    TextButton(onClick = onBack) { Text(stringResource(R.string.all_tasks), color = DetailGreen) }
-    Text(
-        task.title,
-        fontSize = 27.sp,
-        lineHeight = 32.sp,
-        fontWeight = FontWeight.Bold,
-        color = DetailInk
-    )
-    Spacer(Modifier.height(16.dp))
-    Text(stringResource(R.string.task_number, task.id), color = DetailMuted)
-    Spacer(Modifier.height(16.dp))
-    Text(stringResource(R.string.task_address, task.address), color = DetailMuted)
-    Spacer(Modifier.height(12.dp))
-    Text(stringResource(R.string.task_time, task.time), color = DetailMuted)
-    Spacer(Modifier.height(20.dp))
-    Text(
-        stringResource(R.string.task_status, statusLabel(task.status)),
-        fontWeight = FontWeight.SemiBold
-    )
-    task.deliveryError?.let {
-        Text(stringResource(R.string.server_rejected, it), color = MaterialTheme.colorScheme.error)
-    }
-    if (task.pending) Text(stringResource(R.string.pending_changes), color = DetailGreen)
-    Spacer(Modifier.height(16.dp))
-    listOf(
-            "open" to stringResource(R.string.assigned),
-            "in_progress" to stringResource(R.string.in_progress),
-            "done" to stringResource(R.string.done)
-        )
-        .forEach { (value, label) ->
-            OutlinedButton(
-                onClick = { onStatus(value) },
-                enabled = !saving && task.status != value,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(label)
-            }
-        }
-}
-
-@Composable
-private fun TaskEditor(
+internal fun TaskEditor(
     state: TaskUiState,
     onBack: () -> Unit,
     onEdit: (String, String, String) -> Unit,
@@ -202,10 +180,10 @@ private fun TaskEditor(
 ) {
     Column(Modifier.verticalScroll(rememberScrollState())) {
         TextButton(onClick = onBack, enabled = !state.saving) {
-            Text(stringResource(R.string.all_tasks), color = DetailGreen)
+            Text(stringResource(R.string.back), color = DetailGreen)
         }
         Text(
-            stringResource(R.string.new_request),
+            stringResource(if (state.editingId == null) R.string.new_request else R.string.edit_task),
             fontSize = 28.sp,
             fontWeight = FontWeight.Bold,
             color = DetailInk
@@ -231,6 +209,11 @@ private fun TaskEditor(
             Modifier.fillMaxWidth(),
             enabled = !state.saving,
             label = { Text(stringResource(R.string.time)) }
+        )
+        SchedulePicker(
+            value = state.time,
+            enabled = !state.saving,
+            onChange = { onEdit(state.title, state.address, it) }
         )
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Spacer(Modifier.height(16.dp))
@@ -280,4 +263,139 @@ private fun ProfileScreen(
     }
     Spacer(Modifier.height(16.dp))
     Text(stringResource(R.string.emulator_hint), color = DetailMuted)
+}
+
+@Preview(name = "Task details", locale = "ru", widthDp = 412, heightDp = 917)
+@Composable
+private fun TaskDetailPreview() {
+    TaskPreviewTheme {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Color.White)
+                .padding(horizontal = 20.dp)
+        ) {
+            TaskDetail(
+                task = TaskPreviewData.task(),
+                saving = false,
+                onBack = {},
+                onStatus = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "Task details - rejected", locale = "ru", widthDp = 412, heightDp = 917)
+@Composable
+private fun RejectedTaskDetailPreview() {
+    TaskPreviewTheme {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Color.White)
+                .padding(horizontal = 20.dp)
+        ) {
+            TaskDetail(
+                task = TaskPreviewData.task(deliveryError = TaskPreviewData.deliveryError),
+                saving = false,
+                onBack = {},
+                onStatus = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "New task - empty", locale = "ru", widthDp = 412, heightDp = 917)
+@Composable
+private fun EmptyTaskEditorPreview() {
+    TaskPreviewTheme {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Color.White)
+                .padding(horizontal = 20.dp)
+        ) {
+            TaskEditor(
+                state = TaskUiState(creating = true),
+                onBack = {},
+                onEdit = { _, _, _ -> },
+                onSave = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "New task - draft", locale = "ru", widthDp = 412, heightDp = 917)
+@Composable
+private fun TaskEditorPreview() {
+    TaskPreviewTheme {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Color.White)
+                .padding(horizontal = 20.dp)
+        ) {
+            TaskEditor(
+                state = TaskUiState(
+                    creating = true,
+                    title = TaskPreviewData.title,
+                    address = TaskPreviewData.address,
+                    time = TaskPreviewData.time
+                ),
+                onBack = {},
+                onEdit = { _, _, _ -> },
+                onSave = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "Edit task", locale = "ru", widthDp = 412, heightDp = 917)
+@Composable
+private fun EditTaskPreview() {
+    TaskPreviewTheme {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(Color.White)
+                .padding(horizontal = 20.dp)
+        ) {
+            TaskEditor(
+                state = TaskUiState(
+                    editingId = "1024",
+                    title = TaskPreviewData.title,
+                    address = TaskPreviewData.address,
+                    time = "2026-11-26 10:00"
+                ),
+                onBack = {},
+                onEdit = { _, _, _ -> },
+                onSave = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "Profile", locale = "ru", widthDp = 412, heightDp = 917)
+@Composable
+private fun ProfileScreenPreview() {
+    TaskPreviewTheme {
+        Scaffold(
+            containerColor = Color.White,
+            bottomBar = { TaskNavigation(page = "profile", onPage = {}) }
+        ) { padding ->
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 20.dp)
+            ) {
+                ProfileScreen(
+                    endpoint = EndpointIdentity.DEFAULT,
+                    saving = false,
+                    onEndpoint = {},
+                    onSave = {}
+                )
+            }
+        }
+    }
 }

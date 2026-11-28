@@ -3,7 +3,6 @@ package com.edu.standalone
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,9 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,9 +39,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,25 +77,7 @@ private fun DesignIcon(resource: Int, size: Dp, description: String? = null, tin
 
 /** Uses explicit dates only: a time without a date must not be advertised as today's task. */
 internal fun taskDay(time: String, today: LocalDate = LocalDate.now()): String {
-    val value = time.trim()
-    if (value.startsWith("Сегодня", true)) return "Сегодня"
-    if (value.startsWith("Завтра", true)) return "Завтра"
-    val token =
-        Regex("^(\\d{4}-\\d{2}-\\d{2}|\\d{2}\\.\\d{2}\\.\\d{4})(?:\\b|T)")
-            .find(value)
-            ?.groupValues
-            ?.get(1)
-    val date =
-        token?.let {
-            runCatching {
-                    LocalDate.parse(
-                        it,
-                        if (it.contains('.')) DateTimeFormatter.ofPattern("dd.MM.uuuu")
-                        else DateTimeFormatter.ISO_LOCAL_DATE
-                    )
-                }
-                .getOrNull()
-        } ?: return "Без даты"
+    val date = scheduledDate(time, today) ?: return "Без даты"
     return when (date) {
         today -> "Сегодня"
         today.plusDays(1) -> "Завтра"
@@ -143,8 +128,8 @@ internal fun TasksScreen(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     DesignIcon(
-                        if (state.syncError != null) R.drawable.figma_sync_error
-                        else R.drawable.figma_sync_good,
+                        if (state.syncError != null) R.drawable.ic_sync_error
+                        else R.drawable.ic_sync_good,
                         33.dp,
                         if (state.syncError != null) stringResource(R.string.sync_error_description)
                         else stringResource(R.string.sync_state_description),
@@ -164,7 +149,7 @@ internal fun TasksScreen(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     DesignIcon(
-                        R.drawable.figma_search,
+                        R.drawable.ic_search,
                         33.dp,
                         stringResource(R.string.search_tasks)
                     )
@@ -247,7 +232,7 @@ internal fun TasksScreen(
 }
 
 @Composable
-private fun TaskPanel(task: Task, onClick: () -> Unit) {
+internal fun TaskPanel(task: Task, onClick: () -> Unit) {
     val (pill, ink) =
         when {
             task.deliveryError != null -> TaskRejectedBackground to TaskRejectedInk
@@ -301,18 +286,18 @@ private fun TaskPanel(task: Task, onClick: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        DesignIcon(R.drawable.figma_location, 24.dp)
+                        DesignIcon(R.drawable.ic_location, 24.dp)
                         Text(task.address, fontSize = 14.sp, color = Color.Black)
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        DesignIcon(R.drawable.figma_clock, 24.dp)
+                        DesignIcon(R.drawable.ic_clock, 24.dp)
                         Text(task.time, fontSize = 14.sp, color = Color.Black)
                     }
                 }
-                DesignIcon(R.drawable.figma_chevron, 40.dp)
+                DesignIcon(R.drawable.ic_chevron, 40.dp)
             }
             if (task.pending)
                 Text(stringResource(R.string.pending_sync), color = TaskGreen, fontSize = 12.sp)
@@ -331,17 +316,17 @@ internal fun TaskNavigation(page: String, onPage: (String) -> Unit) {
             .height(64.dp)
     ) {
         listOf(
-                Triple("tasks", stringResource(R.string.tasks), R.drawable.figma_tasks),
-                Triple("planner", stringResource(R.string.planner), R.drawable.figma_location),
-                Triple("profile", stringResource(R.string.profile), R.drawable.figma_account)
+                Triple("tasks", stringResource(R.string.tasks), R.drawable.ic_tasks),
+                Triple("planner", stringResource(R.string.planner), R.drawable.ic_location),
+                Triple("profile", stringResource(R.string.profile), R.drawable.ic_account)
             )
             .forEach { (key, label, icon) ->
-                // Planner is a future screen; keep its design slot without routing to a fake page.
+
                 Column(
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .clickable(enabled = key != "planner") { onPage(key) }
+                        .selectable(selected = page == key, role = Role.Tab) { onPage(key) }
                         .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -390,4 +375,107 @@ private fun SyncStatusDialog(state: TaskUiState, onSync: () -> Unit, onDismiss: 
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) } }
     )
+}
+
+@Preview(name = "Tasks", locale = "ru", widthDp = 412, heightDp = 917)
+@Composable
+private fun TasksScreenPreview() {
+    TaskPreviewTheme {
+        Scaffold(
+            containerColor = TaskCanvas,
+            bottomBar = { TaskNavigation(page = "tasks", onPage = {}) }
+        ) { padding ->
+            Box(Modifier.padding(padding)) {
+                TasksScreen(
+                    state = TaskPreviewData.state(),
+                    onTask = {},
+                    onCreate = {},
+                    onSync = {}
+                )
+            }
+        }
+    }
+}
+
+@Preview(name = "Tasks - empty", locale = "ru", widthDp = 412, heightDp = 917)
+@Composable
+private fun EmptyTasksScreenPreview() {
+    TaskPreviewTheme {
+        Scaffold(
+            containerColor = TaskCanvas,
+            bottomBar = { TaskNavigation(page = "tasks", onPage = {}) }
+        ) { padding ->
+            Box(Modifier.padding(padding)) {
+                TasksScreen(state = TaskUiState(), onTask = {}, onCreate = {}, onSync = {})
+            }
+        }
+    }
+}
+
+@Preview(name = "Task cards - all states", locale = "ru", widthDp = 388)
+@Composable
+private fun TaskPanelPreview() {
+    TaskPreviewTheme {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            TaskPanel(task = TaskPreviewData.task(), onClick = {})
+            TaskPanel(task = TaskPreviewData.task(status = "in_progress"), onClick = {})
+            TaskPanel(task = TaskPreviewData.task(status = "done"), onClick = {})
+            TaskPanel(task = TaskPreviewData.task(pending = true), onClick = {})
+            TaskPanel(
+                task = TaskPreviewData.task(deliveryError = TaskPreviewData.deliveryError),
+                onClick = {}
+            )
+        }
+    }
+}
+
+@Preview(name = "Navigation - tasks", locale = "ru", widthDp = 412)
+@Composable
+private fun TaskNavigationPreview() {
+    TaskPreviewTheme {
+        TaskNavigation(page = "tasks", onPage = {})
+    }
+}
+
+@Preview(name = "Navigation - profile", locale = "ru", widthDp = 412)
+@Composable
+private fun ProfileNavigationPreview() {
+    TaskPreviewTheme {
+        TaskNavigation(page = "profile", onPage = {})
+    }
+}
+
+@Preview(name = "Sync - completed", locale = "ru", widthDp = 412, heightDp = 600)
+@Composable
+private fun SyncStatusDialogPreview() {
+    TaskPreviewTheme {
+        SyncStatusDialog(
+            state = TaskUiState(lastSync = TaskPreviewData.lastSync),
+            onSync = {},
+            onDismiss = {}
+        )
+    }
+}
+
+@Preview(name = "Sync - not completed", locale = "ru", widthDp = 412, heightDp = 600)
+@Composable
+private fun InitialSyncStatusDialogPreview() {
+    TaskPreviewTheme {
+        SyncStatusDialog(state = TaskUiState(), onSync = {}, onDismiss = {})
+    }
+}
+
+@Preview(name = "Sync - error", locale = "ru", widthDp = 412, heightDp = 600)
+@Composable
+private fun SyncErrorDialogPreview() {
+    TaskPreviewTheme {
+        SyncStatusDialog(
+            state = TaskUiState(syncError = TaskPreviewData.syncError),
+            onSync = {},
+            onDismiss = {}
+        )
+    }
 }

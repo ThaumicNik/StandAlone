@@ -3,12 +3,21 @@
 Implemented from the connected Open Figma MCP document `Untitled`, page `Main`,
 frame `16:543` (`TasksScreen`). The Android screen uses native Compose layout,
 real cached task data, date groups, status variants, search and sync details.
-The planner slot is disabled because the app has no planner implementation.
-Creation remains available after the list. Detail/editor/profile content is unchanged.
+The planner tab opens a native Compose weekly agenda. Creation remains available
+after the list. See PLANNER.md for the agenda and scheduling controls, and
+TASK_EDITING.md for editing, deleting and the updated details layout.
 
-Icons in `app/src/main/res/drawable-nodpi/figma_*.png` are direct transparent PNG
-exports from the design: Search 7:117, Waypoint 10:45, Clocks 10:71,
+Icons in `app/src/main/res/drawable/ic_*.xml` are Android vector drawables
+converted from direct SVG exports of the design: Search 7:117, Waypoint 10:45, Clocks 10:71,
 Chevron 10:72, Tasks 16:448, Account 16:456, sync bars 4:53, error 5:102.
+Their resource names are `ic_search`, `ic_location`, `ic_clock`, `ic_chevron`,
+`ic_tasks`, `ic_account`, `ic_sync_good`, and `ic_sync_error`, respectively.
+Export the original nodes as SVG through Open Figma MCP, then import with Android
+Studio's Vector Asset converter (Svg2Vector). Preserve the exported viewport,
+colours, and resource names so existing `painterResource` calls keep working.
+The original PNG exports have been replaced; no raster fallback is needed for
+the app's minimum Android API 31. The converted vectors were rendered and visually
+compared with the original PNGs, and the debug APK build passed on 23 November 2026.
 System status/navigation bars are provided by Android. Typography uses the app's
 installed system font; the design names Inter for headings and Roboto for navigation.
 

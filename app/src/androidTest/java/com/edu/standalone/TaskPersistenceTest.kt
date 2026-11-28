@@ -11,6 +11,8 @@ import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -100,6 +102,47 @@ class TaskPersistenceTest {
         } finally {
             instrumentation.runOnMainSync { store.clear() }
             directory.delete()
+        }
+    }
+
+    @Test
+    fun editDraftRestoresWithoutReplacingTheNewTaskDraft() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val base = instrumentation.targetContext
+        val directory = File(base.cacheDir, UUID.randomUUID().toString()).also { it.mkdirs() }
+        val context = TestApplication(base, directory)
+        val saved = SavedStateHandle()
+        val store = ViewModelStore()
+        try {
+            instrumentation.runOnMainSync {
+                val model = TaskViewModel(context, saved)
+                store.put("model", model)
+                model.createTask()
+                model.editDraft("New draft", "New address", "")
+                model.closeEditor()
+                model.editTask(Task("one", """{"title":"Existing"}""", false, null, base.resources))
+                // Missing fields must be empty, rather than localized display placeholders.
+                assertEquals("", model.state.value.address)
+                assertEquals("", model.state.value.time)
+                model.editDraft("Edited title", "Edited address", "2026-11-26 10:00")
+                val restored = TaskViewModel(
+                    context,
+                    SavedStateHandle(saved.keys().associateWith { saved.get<Any?>(it) })
+                )
+                store.put("restored", restored)
+                assertEquals("one", restored.state.value.editingId)
+                assertFalse(restored.state.value.creating)
+                assertEquals("Edited title", restored.state.value.title)
+                assertEquals("2026-11-26 10:00", restored.state.value.time)
+                restored.closeEditor()
+                restored.createTask()
+                assertNull(restored.state.value.editingId)
+                assertEquals("New draft", restored.state.value.title)
+                assertEquals("New address", restored.state.value.address)
+            }
+        } finally {
+            instrumentation.runOnMainSync { store.clear() }
+            directory.deleteRecursively()
         }
     }
 }

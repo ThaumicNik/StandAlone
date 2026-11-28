@@ -41,6 +41,7 @@ internal data class TaskUiState(
     val syncError: String? = null,
     val saving: Boolean = false,
     val creating: Boolean = false,
+    val editingId: String? = null,
     val title: String = "",
     val address: String = "",
     val time: String = ""
@@ -59,17 +60,23 @@ class TaskViewModel(application: Application, private val saved: SavedStateHandl
             }
             .getOrDefault(EndpointIdentity.DEFAULT)
 
-    private fun draftKey(field: String) = "draft:${EndpointIdentity.key(activeEndpoint)}:$field"
+    private fun endpointKey(field: String) = "draft:${EndpointIdentity.key(activeEndpoint)}:$field"
+
+    private fun draftKey(field: String): String {
+        val editingId = saved.get<String>(endpointKey("editingId"))
+        return if (editingId == null) endpointKey(field) else endpointKey("edit:$editingId:$field")
+    }
+
+    private fun restoredDraft() = TaskUiState(
+        creating = saved[endpointKey("creating")] ?: false,
+        editingId = saved[endpointKey("editingId")],
+        title = saved[draftKey("title")] ?: "",
+        address = saved[draftKey("address")] ?: "",
+        time = saved[draftKey("time")] ?: ""
+    )
 
     private val mutableState =
-        MutableStateFlow(
-            TaskUiState(
-                creating = saved[draftKey("creating")] ?: false,
-                title = saved[draftKey("title")] ?: "",
-                address = saved[draftKey("address")] ?: "",
-                time = saved[draftKey("time")] ?: ""
-            )
-        )
+        MutableStateFlow(restoredDraft())
     internal val state = mutableState.asStateFlow()
     private val context
         get() = getApplication<Application>()
@@ -85,14 +92,49 @@ class TaskViewModel(application: Application, private val saved: SavedStateHandl
 
     internal fun createTask() {
         if (state.value.saving) return
-        saved[draftKey("creating")] = true
-        mutableState.update { it.copy(creating = true, error = null) }
+        saved.remove<String>(endpointKey("editingId"))
+        saved[endpointKey("creating")] = true
+        val draft = restoredDraft()
+        mutableState.update {
+            it.copy(
+                creating = true,
+                editingId = null,
+                title = draft.title,
+                address = draft.address,
+                time = draft.time,
+                error = null
+            )
+        }
+    }
+
+    internal fun editTask(task: Task) {
+        if (state.value.saving) return
+        saved[endpointKey("creating")] = false
+        saved[endpointKey("editingId")] = task.id
+        // An unfinished edit is separate from the new-task draft and other task edits.
+        if (saved.get<String>(draftKey("base")) == null) {
+            val data = JSONObject(task.json)
+            saved[draftKey("base")] = task.json
+            editDraft(data.optString("title"), data.optString("address"), data.optString("time"))
+        }
+        val draft = restoredDraft()
+        mutableState.update {
+            it.copy(
+                creating = false,
+                editingId = task.id,
+                title = draft.title,
+                address = draft.address,
+                time = draft.time,
+                error = null
+            )
+        }
     }
 
     internal fun closeEditor() {
         if (state.value.saving) return
-        saved[draftKey("creating")] = false
-        mutableState.update { it.copy(creating = false) }
+        saved[endpointKey("creating")] = false
+        saved.remove<String>(endpointKey("editingId"))
+        mutableState.update { it.copy(creating = false, editingId = null, error = null) }
     }
 
     internal fun refresh() {
@@ -136,20 +178,33 @@ class TaskViewModel(application: Application, private val saved: SavedStateHandl
         if (draft.saving || draft.title.isBlank()) return
         // Persist the ID before the write. Retrying after an interrupted callback
         // replaces this task rather than creating a second task.
-        val id =
-            saved.get<String>(draftKey("id"))
+        val id = draft.editingId
+            ?: saved.get<String>(draftKey("id"))
                 ?: UUID.randomUUID().toString().also { saved[draftKey("id")] = it }
+        val original = draft.editingId?.let { saved.get<String>(draftKey("base")) }
         save {
             SyncRepository.session(context).access { _, client ->
-                client.set(
-                    "task:$id",
-                    JSONObject()
-                        .put("title", draft.title.trim())
-                        .put("address", draft.address.trim())
-                        .put("time", draft.time.trim())
-                        .put("status", "open")
-                        .toString()
-                )
+                if (draft.editingId == null) {
+                    client.set(
+                        "task:$id",
+                        JSONObject()
+                            .put("title", draft.title.trim())
+                            .put("address", draft.address.trim())
+                            .put("time", draft.time.trim())
+                            .put("status", "open")
+                            .toString()
+                    )
+                } else {
+                    updateTask(
+                        client = client,
+                        id = id,
+                        original = requireNotNull(original),
+                        title = draft.title,
+                        address = draft.address,
+                        time = draft.time,
+                        missingTaskMessage = context.getString(R.string.task_deleted)
+                    )
+                }
             }
         }
     }
@@ -165,20 +220,38 @@ class TaskViewModel(application: Application, private val saved: SavedStateHandl
             }
         }
 
-    private fun save(closeDraft: Boolean = true, action: () -> Unit) {
+    internal fun deleteTask(id: String, onDeleted: () -> Unit) {
+        save(closeDraft = false, onSuccess = onDeleted) {
+            SyncRepository.session(context).access { _, client -> client.del("task:$id") }
+        }
+    }
+
+    private fun save(
+        closeDraft: Boolean = true,
+        onSuccess: () -> Unit = {},
+        action: () -> Unit
+    ) {
         if (state.value.saving) return
         mutableState.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { action() }
-                if (closeDraft) {
-                    saved[draftKey("creating")] = false
-                    saved.remove<String>(draftKey("id"))
-                    editDraft("", "", "")
+                // Wait out any older refresh before publishing the post-write snapshot.
+                refreshJob?.join()
+                val tasks = withContext(Dispatchers.IO) {
+                    SyncRepository.session(context).access(::readTasks)
                 }
+                if (closeDraft) clearDraft()
                 mutableState.update {
-                    it.copy(saving = false, creating = if (closeDraft) false else it.creating)
+                    it.copy(
+                        tasks = tasks,
+                        saving = false,
+                        error = null,
+                        creating = if (closeDraft) false else it.creating,
+                        editingId = if (closeDraft) null else it.editingId
+                    )
                 }
+                onSuccess()
                 SyncRepository.schedule(context)
                 refresh()
             } catch (e: CancellationException) {
@@ -194,6 +267,15 @@ class TaskViewModel(application: Application, private val saved: SavedStateHandl
         }
     }
 
+    private fun clearDraft() {
+        listOf("title", "address", "time", "base", "id").forEach { field ->
+            saved.remove<String>(draftKey(field))
+        }
+        saved[endpointKey("creating")] = false
+        saved.remove<String>(endpointKey("editingId"))
+        mutableState.update { it.copy(title = "", address = "", time = "") }
+    }
+
     internal fun selectEndpoint(value: String) {
         if (state.value.saving) return
         mutableState.update { it.copy(saving = true) }
@@ -202,12 +284,7 @@ class TaskViewModel(application: Application, private val saved: SavedStateHandl
                 withContext(Dispatchers.IO) { SyncRepository.selectEndpoint(context, value) }
                 activeEndpoint = EndpointIdentity.normalize(value)
                 mutableState.update {
-                    TaskUiState(
-                        creating = saved[draftKey("creating")] ?: false,
-                        title = saved[draftKey("title")] ?: "",
-                        address = saved[draftKey("address")] ?: "",
-                        time = saved[draftKey("time")] ?: ""
-                    )
+                    restoredDraft()
                 }
                 refreshJob?.join()
                 refresh()

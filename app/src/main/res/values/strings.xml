@@ -52,4 +52,30 @@
     <string name="no_date">"Без даты"</string>
     <string name="endpoint_requires_https">"Используйте HTTPS или адрес локального тестового сервера."</string>
     <string name="invalid_endpoint_detail">"Некорректный адрес сервера."</string>
+    <string name="choose_date">Выбрать дату</string>
+    <string name="choose_time">Выбрать время</string>
+    <string name="clear_schedule">Убрать дату и время</string>
+    <string name="planner_hint">Ваши задачи по дням, даже без интернета.</string>
+    <string name="previous_week">Ранее</string>
+    <string name="next_week">Позже</string>
+    <string name="active_only">Только активные</string>
+    <string name="planner_day_description">%1$s, задач: %2$d</string>
+    <string name="planner_empty">Нет задач</string>
+    <string name="planner_empty_hint">Выберите другой день, измените фильтр или добавьте задачу.</string>
+    <plurals name="planner_task_count">
+        <item quantity="one">%d задача</item>
+        <item quantity="few">%d задачи</item>
+        <item quantity="many">%d задач</item>
+        <item quantity="other">%d задач</item>
+    </plurals>
+    <string name="back">‹  Назад</string>
+    <string name="back_to_planner">‹  Планировщик</string>
+    <string name="edit_task">Редактировать заявку</string>
+    <string name="delete_task">Удалить заявку</string>
+    <string name="delete_task_title">Удалить заявку?</string>
+    <string name="delete_task_message">«%1$s» исчезнет с этого устройства. Удаление будет передано на сервер при синхронизации.</string>
+    <string name="cancel">Отмена</string>
+    <string name="delete">Удалить</string>
+    <string name="task_information">Информация о заявке</string>
+    <string name="task_status_heading">Статус заявки</string>
 </resources>
