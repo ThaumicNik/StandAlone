@@ -1,6 +1,7 @@
 package com.edu.standalone
 
 import android.content.res.Configuration
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,12 +14,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -30,6 +33,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -79,21 +85,41 @@ internal fun PlannerScreen(state: TaskUiState, onTask: (String) -> Unit, onCreat
         }
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        color = colors.surfaceContainer,
+                        shape = RoundedCornerShape(percent = 50)
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                TextButton(onClick = {
+                Button(onClick = {
                     selectedDay = date.minusWeeks(1).toString()
                     undated = false
                 }) {
-                    Text(stringResource(R.string.previous_week))
+                    Image(
+                        painterResource(R.drawable.ic_chevron),
+                        contentDescription = stringResource(R.string.previous_week),
+                        modifier = Modifier
+                            .size(24.dp)
+                            .graphicsLayer {
+                                scaleX = -1f
+                            },
+                        colorFilter = ColorFilter.tint(LocalContentColor.current)
+                    )
                 }
-                TextButton(onClick = {
-                    selectedDay = today.toString()
-                    undated = false
-                }) {
-                    Text(stringResource(R.string.today))
+                TextButton(
+                    onClick = {
+                        selectedDay = today.toString()
+                        undated = false
+                    }
+                ) {
+                    Text(
+                        text = "${weekStart.dayOfMonth.toString()} - ${weekStart.plusDays(6).dayOfMonth.toString()}",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp
+                    )
                 }
                 TextButton(onClick = {
                     selectedDay = date.plusWeeks(1).toString()
@@ -141,7 +167,7 @@ internal fun PlannerScreen(state: TaskUiState, onTask: (String) -> Unit, onCreat
                             fontWeight = FontWeight.Bold,
                             fontSize = 20.sp
                         )
-                        Text(count.toString(), color = ink, fontSize = 12.sp)
+                        Text(count.toString(), color = ink, fontSize = 14.sp)
                     }
                 }
             }

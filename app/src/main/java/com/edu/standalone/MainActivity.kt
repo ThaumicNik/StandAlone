@@ -47,7 +47,7 @@ internal fun statusLabel(value: String) =
     when (value) {
         "open",
         "assigned" -> stringResource(R.string.assigned)
-        "in_progress" -> stringResource(R.string.in_progress)
+        "in_progress" -> stringResource(R.string.in_a_progress)
         "done" -> stringResource(R.string.done)
         else -> value
     }

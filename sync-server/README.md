@@ -1,4 +1,4 @@
-﻿# Local employee task backend
+# Local employee task backend
 
 The task backend extends the sync test server. Build the distribution first:
 

@@ -15,7 +15,7 @@
     <string name="close">"Закрыть"</string>
     <string name="rejected">"Отклонена"</string>
     <string name="done">"Выполнена"</string>
-    <string name="in_progress">"В работе"</string>
+    <string name="in_a_progress">"В работе"</string>
     <string name="assigned">"Назначена"</string>
     <string name="pending_sync">"Ожидает синхронизации"</string>
     <string name="planner">"Планировщик"</string>

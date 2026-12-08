@@ -110,7 +110,7 @@ internal fun TasksScreen(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 29.dp, end = 29.dp, top = 16.dp, bottom = 16.dp)
+                .padding(start = 24.dp, end = 24.dp, top = 4.dp, bottom = 4.dp)
                 .heightIn(min = 67.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
