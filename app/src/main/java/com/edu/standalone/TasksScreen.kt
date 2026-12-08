@@ -1,5 +1,6 @@
 package com.edu.standalone
 
+import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -47,18 +49,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.edu.standalone.ui.theme.TaskAssignedBackground
-import com.edu.standalone.ui.theme.TaskAssignedInk
-import com.edu.standalone.ui.theme.TaskCanvas
-import com.edu.standalone.ui.theme.TaskDoneBackground
-import com.edu.standalone.ui.theme.TaskGreen
-import com.edu.standalone.ui.theme.TaskGroupBackground
-import com.edu.standalone.ui.theme.TaskInk
-import com.edu.standalone.ui.theme.TaskOutline
-import com.edu.standalone.ui.theme.TaskProgressBackground
-import com.edu.standalone.ui.theme.TaskProgressInk
-import com.edu.standalone.ui.theme.TaskRejectedBackground
-import com.edu.standalone.ui.theme.TaskRejectedInk
+import com.edu.standalone.ui.theme.StatusColors
+import com.edu.standalone.ui.theme.taskStatusColors
 import java.text.DateFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -66,12 +58,17 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-private fun DesignIcon(resource: Int, size: Dp, description: String? = null, tint: Color? = null) {
+private fun DesignIcon(
+    resource: Int,
+    size: Dp,
+    description: String? = null,
+    tint: Color = MaterialTheme.colorScheme.onSurface
+) {
     Image(
         painterResource(resource),
         description,
         Modifier.size(size),
-        colorFilter = tint?.let { ColorFilter.tint(it) }
+        colorFilter = ColorFilter.tint(tint)
     )
 }
 
@@ -92,6 +89,12 @@ internal fun TasksScreen(
     onCreate: () -> Unit,
     onSync: () -> Unit
 ) {
+    val colors = MaterialTheme.colorScheme
+    val syncIconColor = when {
+        state.syncError != null -> colors.error
+        state.lastSync == 0L -> colors.outline
+        else -> colors.primary
+    }
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var showSync by rememberSaveable { mutableStateOf(false) }
@@ -115,7 +118,6 @@ internal fun TasksScreen(
             Text(
                 stringResource(R.string.tasks),
                 Modifier.weight(1f),
-                color = Color.Black,
                 fontSize = 36.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -123,8 +125,8 @@ internal fun TasksScreen(
                 onClick = { showSync = true },
                 modifier = Modifier.size(48.dp),
                 shape = RoundedCornerShape(15.dp),
-                color = TaskCanvas,
-                border = BorderStroke(1.dp, TaskOutline)
+                color = colors.surfaceContainerLow,
+                border = BorderStroke(1.dp, colors.outline)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     DesignIcon(
@@ -133,7 +135,7 @@ internal fun TasksScreen(
                         33.dp,
                         if (state.syncError != null) stringResource(R.string.sync_error_description)
                         else stringResource(R.string.sync_state_description),
-                        if (state.syncError == null && state.lastSync == 0L) TaskOutline else null
+                        syncIconColor
                     )
                 }
             }
@@ -144,8 +146,8 @@ internal fun TasksScreen(
                 },
                 modifier = Modifier.size(48.dp),
                 shape = RoundedCornerShape(15.dp),
-                color = TaskCanvas,
-                border = BorderStroke(1.dp, TaskOutline)
+                color = colors.surfaceContainerLow,
+                border = BorderStroke(1.dp, colors.outline)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     DesignIcon(
@@ -174,7 +176,7 @@ internal fun TasksScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .background(TaskGroupBackground, RoundedCornerShape(13.dp))
+                            .background(colors.surfaceContainer, RoundedCornerShape(13.dp))
                             .padding(20.dp)
                     ) {
                         Text(
@@ -187,10 +189,10 @@ internal fun TasksScreen(
                         Text(
                             if (query.isBlank()) stringResource(R.string.no_tasks_hint)
                             else stringResource(R.string.search_hint),
-                            color = TaskOutline
+                            color = colors.onSurfaceVariant
                         )
                         TextButton(onClick = onSync) {
-                            Text(stringResource(R.string.synchronize), color = TaskGreen)
+                            Text(stringResource(R.string.synchronize))
                         }
                     }
                 }
@@ -199,7 +201,7 @@ internal fun TasksScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .background(TaskGroupBackground, RoundedCornerShape(13.dp))
+                            .background(colors.surfaceContainer, RoundedCornerShape(13.dp))
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -212,8 +214,7 @@ internal fun TasksScreen(
                             },
                             Modifier.padding(horizontal = 7.dp),
                             fontSize = 32.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.Black
+                            fontWeight = FontWeight.Bold
                         )
                         tasks.forEach { task ->
                             key(task.id) { TaskPanel(task) { onTask(task.id) } }
@@ -223,7 +224,7 @@ internal fun TasksScreen(
             }
             item {
                 TextButton(onClick = onCreate, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.new_task_action), color = TaskGreen)
+                    Text(stringResource(R.string.new_task_action))
                 }
             }
         }
@@ -233,19 +234,21 @@ internal fun TasksScreen(
 
 @Composable
 internal fun TaskPanel(task: Task, onClick: () -> Unit) {
-    val (pill, ink) =
-        when {
-            task.deliveryError != null -> TaskRejectedBackground to TaskRejectedInk
-            task.status == "done" -> TaskDoneBackground to TaskGreen
-            task.status == "in_progress" -> TaskProgressBackground to TaskProgressInk
-            else -> TaskAssignedBackground to TaskAssignedInk
-        }
+    val colors = MaterialTheme.colorScheme
+    val statuses = taskStatusColors
+    val status = when {
+        task.deliveryError != null -> StatusColors(colors.errorContainer, colors.onErrorContainer)
+        task.status == "done" -> statuses.done
+        task.status == "in_progress" -> statuses.inProgress
+        else -> statuses.assigned
+    }
     Surface(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(13.dp),
-        color = TaskCanvas,
-        border = BorderStroke(1.dp, TaskOutline)
+        color = colors.surfaceContainerLow,
+        contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, colors.outline)
     ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -254,19 +257,18 @@ internal fun TaskPanel(task: Task, onClick: () -> Unit) {
                     Modifier.weight(1f),
                     fontSize = 14.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = Color.Black
+                    overflow = TextOverflow.Ellipsis
                 )
                 Surface(
                     shape = RoundedCornerShape(100),
-                    color = pill,
+                    color = status.container,
+                    contentColor = status.content,
                     modifier = Modifier.widthIn(min = 140.dp)
                 ) {
                     Text(
                         if (task.deliveryError != null) stringResource(R.string.rejected)
                         else statusLabel(task.status),
                         Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
-                        color = ink,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
@@ -279,39 +281,39 @@ internal fun TaskPanel(task: Task, onClick: () -> Unit) {
                         task.title,
                         fontSize = 20.sp,
                         lineHeight = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.Black
+                        fontWeight = FontWeight.Bold
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         DesignIcon(R.drawable.ic_location, 24.dp)
-                        Text(task.address, fontSize = 14.sp, color = Color.Black)
+                        Text(task.address, fontSize = 14.sp)
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         DesignIcon(R.drawable.ic_clock, 24.dp)
-                        Text(task.time, fontSize = 14.sp, color = Color.Black)
+                        Text(task.time, fontSize = 14.sp)
                     }
                 }
                 DesignIcon(R.drawable.ic_chevron, 40.dp)
             }
             if (task.pending)
-                Text(stringResource(R.string.pending_sync), color = TaskGreen, fontSize = 12.sp)
-            task.deliveryError?.let { Text(it, color = TaskRejectedInk, fontSize = 12.sp) }
+                Text(stringResource(R.string.pending_sync), color = colors.primary, fontSize = 12.sp)
+            task.deliveryError?.let { Text(it, color = colors.error, fontSize = 12.sp) }
         }
     }
 }
 
 @Composable
 internal fun TaskNavigation(page: String, onPage: (String) -> Unit) {
+    val colors = MaterialTheme.colorScheme
     Row(
         Modifier
             .fillMaxWidth()
-            .background(TaskCanvas)
+            .background(colors.background)
             .navigationBarsPadding()
             .height(64.dp)
     ) {
@@ -321,7 +323,7 @@ internal fun TaskNavigation(page: String, onPage: (String) -> Unit) {
                 Triple("profile", stringResource(R.string.profile), R.drawable.ic_account)
             )
             .forEach { (key, label, icon) ->
-
+                val color = if (page == key) colors.primary else colors.onSurface
                 Column(
                     Modifier
                         .weight(1f)
@@ -332,13 +334,13 @@ internal fun TaskNavigation(page: String, onPage: (String) -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Box(Modifier.height(32.dp), contentAlignment = Alignment.Center) {
-                        DesignIcon(icon, 24.dp)
+                        DesignIcon(icon, 24.dp, tint = color)
                     }
                     Text(
                         label,
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
-                        color = if (page == key) TaskGreen else TaskInk,
+                        color = color,
                         fontWeight = FontWeight.Medium
                     )
                 }
@@ -378,11 +380,18 @@ private fun SyncStatusDialog(state: TaskUiState, onSync: () -> Unit, onDismiss: 
 }
 
 @Preview(name = "Tasks", locale = "ru", widthDp = 412, heightDp = 917)
+@Preview(
+    name = "Tasks - dark",
+    locale = "ru",
+    widthDp = 412,
+    heightDp = 917,
+    uiMode = Configuration.UI_MODE_NIGHT_YES
+)
 @Composable
 private fun TasksScreenPreview() {
     TaskPreviewTheme {
         Scaffold(
-            containerColor = TaskCanvas,
+            containerColor = MaterialTheme.colorScheme.background,
             bottomBar = { TaskNavigation(page = "tasks", onPage = {}) }
         ) { padding ->
             Box(Modifier.padding(padding)) {
@@ -402,7 +411,7 @@ private fun TasksScreenPreview() {
 private fun EmptyTasksScreenPreview() {
     TaskPreviewTheme {
         Scaffold(
-            containerColor = TaskCanvas,
+            containerColor = MaterialTheme.colorScheme.background,
             bottomBar = { TaskNavigation(page = "tasks", onPage = {}) }
         ) { padding ->
             Box(Modifier.padding(padding)) {
@@ -413,6 +422,7 @@ private fun EmptyTasksScreenPreview() {
 }
 
 @Preview(name = "Task cards - all states", locale = "ru", widthDp = 388)
+@Preview(name = "Task cards - dark", locale = "ru", widthDp = 388, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun TaskPanelPreview() {
     TaskPreviewTheme {

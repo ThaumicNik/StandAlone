@@ -1,5 +1,6 @@
 package com.edu.standalone
 
+import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,8 +18,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,10 +39,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.edu.standalone.ui.theme.DetailGreen
-import com.edu.standalone.ui.theme.TaskCanvas
-import com.edu.standalone.ui.theme.TaskGroupBackground
-import com.edu.standalone.ui.theme.TaskInk
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -51,6 +48,7 @@ import java.util.Locale
 
 @Composable
 internal fun PlannerScreen(state: TaskUiState, onTask: (String) -> Unit, onCreate: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     val today = LocalDate.now()
     var selectedDay by rememberSaveable { mutableStateOf(today.toString()) }
     var undated by rememberSaveable { mutableStateOf(false) }
@@ -75,10 +73,9 @@ internal fun PlannerScreen(state: TaskUiState, onTask: (String) -> Unit, onCreat
             Text(
                 text = stringResource(R.string.planner),
                 fontSize = 32.sp,
-                fontWeight = FontWeight.Bold,
-                color = TaskInk
+                fontWeight = FontWeight.Bold
             )
-            Text(stringResource(R.string.planner_hint), color = TaskInk)
+            Text(stringResource(R.string.planner_hint))
         }
         item {
             Row(
@@ -124,7 +121,7 @@ internal fun PlannerScreen(state: TaskUiState, onTask: (String) -> Unit, onCreat
                         modifier = Modifier
                             .weight(1f)
                             .background(
-                                if (selected) DetailGreen else TaskGroupBackground,
+                                if (selected) colors.primary else colors.surfaceContainer,
                                 RoundedCornerShape(14.dp)
                             )
                             .selectable(selected = selected, role = Role.Tab) {
@@ -136,7 +133,7 @@ internal fun PlannerScreen(state: TaskUiState, onTask: (String) -> Unit, onCreat
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        val ink = if (selected) TaskCanvas else TaskInk
+                        val ink = if (selected) colors.onPrimary else colors.onSurface
                         Text(day.format(dayFormat), color = ink, fontSize = 12.sp)
                         Text(
                             day.dayOfMonth.toString(),
@@ -165,20 +162,16 @@ internal fun PlannerScreen(state: TaskUiState, onTask: (String) -> Unit, onCreat
             Text(
                 text = if (undated) stringResource(R.string.no_date) else date.format(dateFormat),
                 fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                color = TaskInk
+                fontWeight = FontWeight.Bold
             )
-            Text(
-                pluralStringResource(R.plurals.planner_task_count, agenda.size, agenda.size),
-                color = TaskInk
-            )
+            Text(pluralStringResource(R.plurals.planner_task_count, agenda.size, agenda.size))
         }
         if (agenda.isEmpty()) {
             item {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(TaskGroupBackground, RoundedCornerShape(16.dp))
+                        .background(colors.surfaceContainer, RoundedCornerShape(16.dp))
                         .padding(20.dp)
                 ) {
                     Text(stringResource(R.string.planner_empty), fontWeight = FontWeight.Bold)
@@ -193,8 +186,7 @@ internal fun PlannerScreen(state: TaskUiState, onTask: (String) -> Unit, onCreat
         item {
             Button(
                 onClick = onCreate,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = DetailGreen)
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(R.string.new_task_action))
             }
@@ -203,10 +195,20 @@ internal fun PlannerScreen(state: TaskUiState, onTask: (String) -> Unit, onCreat
 }
 
 @Preview(name = "Planner", locale = "ru", widthDp = 412, heightDp = 917)
+@Preview(
+    name = "Planner - dark",
+    locale = "ru",
+    widthDp = 412,
+    heightDp = 917,
+    uiMode = Configuration.UI_MODE_NIGHT_YES
+)
 @Composable
 private fun PlannerScreenPreview() {
     TaskPreviewTheme {
-        Scaffold(bottomBar = { TaskNavigation(page = "planner", onPage = {}) }) { padding ->
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = { TaskNavigation(page = "planner", onPage = {}) }
+        ) { padding ->
             Box(Modifier.padding(padding)) {
                 PlannerScreen(state = TaskPreviewData.state(), onTask = {}, onCreate = {})
             }

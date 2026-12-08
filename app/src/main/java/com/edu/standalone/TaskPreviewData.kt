@@ -1,10 +1,10 @@
 package com.edu.standalone
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import com.edu.standalone.ui.theme.StandAloneTheme
-import com.edu.standalone.ui.theme.TaskCanvas
 import org.json.JSONObject
 
 /** Local fixtures shared by previews; no repository or background work is started. */
@@ -49,7 +49,7 @@ internal object TaskPreviewData {
 
 @Composable
 internal fun TaskPreviewTheme(content: @Composable () -> Unit) {
-    StandAloneTheme(darkTheme = false, dynamicColor = false) {
-        Surface(color = TaskCanvas, content = content)
+    StandAloneTheme {
+        Surface(color = MaterialTheme.colorScheme.background, content = content)
     }
 }

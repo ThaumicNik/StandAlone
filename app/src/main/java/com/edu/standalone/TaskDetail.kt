@@ -9,7 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -25,10 +24,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.edu.standalone.ui.theme.DetailGreen
-import com.edu.standalone.ui.theme.DetailInk
-import com.edu.standalone.ui.theme.DetailMuted
-import com.edu.standalone.ui.theme.TaskGroupBackground
 
 @Composable
 internal fun TaskDetail(
@@ -40,24 +35,25 @@ internal fun TaskDetail(
     onDelete: () -> Unit = {},
     backLabel: Int = R.string.all_tasks
 ) {
+    val colors = MaterialTheme.colorScheme
     var confirmingDelete by rememberSaveable(task.id) { mutableStateOf(false) }
     Column(
         modifier = Modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         TextButton(onClick = onBack, enabled = !saving) {
-            Text(stringResource(backLabel), color = DetailGreen)
+            Text(stringResource(backLabel))
         }
         Text(
             task.title,
             fontSize = 28.sp,
             lineHeight = 34.sp,
-            fontWeight = FontWeight.Bold,
-            color = DetailInk
+            fontWeight = FontWeight.Bold
         )
-        Text(stringResource(R.string.task_number, task.id), color = DetailMuted)
+        Text(stringResource(R.string.task_number, task.id), color = colors.onSurfaceVariant)
         Surface(
-            color = TaskGroupBackground,
+            color = colors.surfaceContainer,
+            contentColor = colors.onSurface,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -66,23 +62,22 @@ internal fun TaskDetail(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(stringResource(R.string.task_information), fontWeight = FontWeight.SemiBold)
-                Text(stringResource(R.string.address), color = DetailMuted)
-                Text(task.address, color = DetailInk)
-                Text(stringResource(R.string.time), color = DetailMuted)
-                Text(task.time, color = DetailInk)
+                Text(stringResource(R.string.address), color = colors.onSurfaceVariant)
+                Text(task.address)
+                Text(stringResource(R.string.time), color = colors.onSurfaceVariant)
+                Text(task.time)
             }
         }
         Button(
             onClick = onEdit,
             enabled = !saving,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = DetailGreen)
+            modifier = Modifier.fillMaxWidth()
         ) {
             Text(stringResource(R.string.edit_task))
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.task_status_heading), fontWeight = FontWeight.SemiBold)
-            Text(stringResource(R.string.task_status, statusLabel(task.status)), color = DetailInk)
+            Text(stringResource(R.string.task_status, statusLabel(task.status)))
             listOf("open", "in_progress", "done").forEach { status ->
                 val alreadySelected = task.status == status || (status == "open" && task.status == "assigned")
                 OutlinedButton(
@@ -95,10 +90,10 @@ internal fun TaskDetail(
             }
         }
         if (task.pending) {
-            Text(stringResource(R.string.pending_changes), color = DetailGreen)
+            Text(stringResource(R.string.pending_changes), color = colors.primary)
         }
         task.deliveryError?.let {
-            Text(stringResource(R.string.server_rejected, it), color = MaterialTheme.colorScheme.error)
+            Text(stringResource(R.string.server_rejected, it), color = colors.error)
         }
         TextButton(
             onClick = { confirmingDelete = true },
@@ -107,7 +102,7 @@ internal fun TaskDetail(
                 .fillMaxWidth()
                 .padding(bottom = 16.dp)
         ) {
-            Text(stringResource(R.string.delete_task), color = MaterialTheme.colorScheme.error)
+            Text(stringResource(R.string.delete_task), color = colors.error)
         }
     }
     if (confirmingDelete) {
@@ -123,7 +118,7 @@ internal fun TaskDetail(
                         onDelete()
                     }
                 ) {
-                    Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.delete), color = colors.error)
                 }
             },
             dismissButton = {

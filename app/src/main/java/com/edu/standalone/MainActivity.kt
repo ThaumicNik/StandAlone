@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -39,11 +39,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.repeatOnLifecycle
-import com.edu.standalone.ui.theme.DetailGreen
-import com.edu.standalone.ui.theme.DetailInk
-import com.edu.standalone.ui.theme.DetailMuted
 import com.edu.standalone.ui.theme.StandAloneTheme
-import com.edu.standalone.ui.theme.TaskCanvas
 import kotlinx.coroutines.delay
 
 @Composable
@@ -59,15 +55,19 @@ internal fun statusLabel(value: String) =
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = true
-            isAppearanceLightNavigationBars = true
-        }
         val prefs = getSharedPreferences("sync", MODE_PRIVATE)
         val model = ViewModelProvider(this)[TaskViewModel::class.java]
         SyncRepository.schedule(applicationContext)
         setContent {
-            StandAloneTheme {
+            val darkTheme = isSystemInDarkTheme()
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
+            }
+            StandAloneTheme(darkTheme = darkTheme) {
+                val colors = MaterialTheme.colorScheme
                 val state by model.state.collectAsState()
                 val tasks = state.tasks
                 val error = state.error
@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val current = tasks.firstOrNull { it.id == selected }
                 val showingTasks = page != "profile" && selected == null && !editorOpen
+                val pageColor = if (showingTasks) colors.background else colors.surface
                 BackHandler(enabled = selected != null || editorOpen || page != "tasks") {
                     when {
                         editorOpen -> model.closeEditor()
@@ -96,7 +97,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 Scaffold(
-                    containerColor = TaskCanvas,
+                    containerColor = pageColor,
+                    contentColor = if (showingTasks) colors.onBackground else colors.onSurface,
                     bottomBar = {
                         if (selected == null && !editorOpen) TaskNavigation(page) { page = it }
                     }
@@ -105,7 +107,6 @@ class MainActivity : ComponentActivity() {
                         Modifier
                             .fillMaxSize()
                             .padding(padding)
-                            .background(if (showingTasks) TaskCanvas else Color.White)
                             .padding(horizontal = if (showingTasks) 0.dp else 20.dp)
                     ) {
                         when {
@@ -160,7 +161,7 @@ class MainActivity : ComponentActivity() {
                         error?.takeIf { !editorOpen }?.let {
                             Text(
                                 it,
-                                color = MaterialTheme.colorScheme.error,
+                                color = colors.error,
                                 modifier = Modifier.padding(vertical = 8.dp)
                             )
                         }
@@ -180,13 +181,12 @@ internal fun TaskEditor(
 ) {
     Column(Modifier.verticalScroll(rememberScrollState())) {
         TextButton(onClick = onBack, enabled = !state.saving) {
-            Text(stringResource(R.string.back), color = DetailGreen)
+            Text(stringResource(R.string.back))
         }
         Text(
             stringResource(if (state.editingId == null) R.string.new_request else R.string.edit_task),
             fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            color = DetailInk
+            fontWeight = FontWeight.Bold
         )
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(
@@ -219,8 +219,7 @@ internal fun TaskEditor(
         Spacer(Modifier.height(16.dp))
         Button(
             onClick = onSave,
-            enabled = !state.saving && state.title.isNotBlank(),
-            colors = ButtonDefaults.buttonColors(containerColor = DetailGreen)
+            enabled = !state.saving && state.title.isNotBlank()
         ) {
             Text(
                 if (state.saving) stringResource(R.string.saving) else stringResource(R.string.save)
@@ -240,8 +239,7 @@ private fun ProfileScreen(
     Text(
         stringResource(R.string.profile),
         fontSize = 32.sp,
-        fontWeight = FontWeight.Bold,
-        color = DetailInk
+        fontWeight = FontWeight.Bold
     )
     Spacer(Modifier.height(24.dp))
     Text(stringResource(R.string.server_connection), fontWeight = FontWeight.SemiBold)
@@ -256,13 +254,12 @@ private fun ProfileScreen(
     Spacer(Modifier.height(12.dp))
     Button(
         enabled = !saving,
-        onClick = { onSave() },
-        colors = ButtonDefaults.buttonColors(containerColor = DetailGreen)
+        onClick = onSave
     ) {
         Text(stringResource(R.string.save_and_sync))
     }
     Spacer(Modifier.height(16.dp))
-    Text(stringResource(R.string.emulator_hint), color = DetailMuted)
+    Text(stringResource(R.string.emulator_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Preview(name = "Task details", locale = "ru", widthDp = 412, heightDp = 917)
@@ -272,7 +269,7 @@ private fun TaskDetailPreview() {
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Color.White)
+                .background(MaterialTheme.colorScheme.surface)
                 .padding(horizontal = 20.dp)
         ) {
             TaskDetail(
@@ -292,7 +289,7 @@ private fun RejectedTaskDetailPreview() {
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Color.White)
+                .background(MaterialTheme.colorScheme.surface)
                 .padding(horizontal = 20.dp)
         ) {
             TaskDetail(
@@ -312,7 +309,7 @@ private fun EmptyTaskEditorPreview() {
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Color.White)
+                .background(MaterialTheme.colorScheme.surface)
                 .padding(horizontal = 20.dp)
         ) {
             TaskEditor(
@@ -332,7 +329,7 @@ private fun TaskEditorPreview() {
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Color.White)
+                .background(MaterialTheme.colorScheme.surface)
                 .padding(horizontal = 20.dp)
         ) {
             TaskEditor(
@@ -357,7 +354,7 @@ private fun EditTaskPreview() {
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Color.White)
+                .background(MaterialTheme.colorScheme.surface)
                 .padding(horizontal = 20.dp)
         ) {
             TaskEditor(
@@ -380,7 +377,7 @@ private fun EditTaskPreview() {
 private fun ProfileScreenPreview() {
     TaskPreviewTheme {
         Scaffold(
-            containerColor = Color.White,
+            containerColor = MaterialTheme.colorScheme.surface,
             bottomBar = { TaskNavigation(page = "profile", onPage = {}) }
         ) { padding ->
             Column(
